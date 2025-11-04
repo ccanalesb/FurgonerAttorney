@@ -30,55 +30,77 @@ export default class SchoolBus extends Component {
     }
     async getLatitudeandLongitude() {
         try {
-            let street = this.state.attorney.street
-            if(street != ""){
-                console.log("no estoy vacío")
-                street.replace(" ", "+")
+            const { street = "", street_number = "" } = this.state.attorney;
+            const trimmedStreet = street.trim();
+            const trimmedStreetNumber = street_number.toString().trim();
+
+            if (!trimmedStreet || !trimmedStreetNumber) {
+                return null;
             }
-            let response = await fetch('https://maps.googleapis.com/maps/api/geocode/json?address=' + this.state.attorney.street_number + '+' + this.state.attorney.street + '&key=AIzaSyARV6XwdjIT_xO7vsZkCiMrlSgWCc21QDM');
+
+            const address = encodeURIComponent(`${trimmedStreetNumber} ${trimmedStreet}`);
+            let response = await fetch('https://maps.googleapis.com/maps/api/geocode/json?address=' + address + '&key=AIzaSyARV6XwdjIT_xO7vsZkCiMrlSgWCc21QDM');
             let responseJson = await response.json();
+
+            if (!responseJson.results || responseJson.results.length === 0) {
+                return null;
+            }
+
             console.log(responseJson.results[0].geometry.location)
             return responseJson.results[0].geometry.location;
         } catch (error) {
             console.error(error);
+            return null;
         }
     } 
     async editToggle(){
         console.log(this.state.attorney)
-        let edit = this.state.editInfo;
-        if(edit){
-            this.setState({editInfo:false})
-        }
-        else{
-            
-            let coordinates = await this.getLatitudeandLongitude()
-            this.setState({editInfo:true})
-            var user = firebaseRef.auth().currentUser;
-            sha256(user.email)
-            .then( hash => {
-                firebaseRef.database().ref('Attorney/' + hash+ '/personal_info').update({
+        const edit = this.state.editInfo;
+
+        if (edit) {
+            this.setState({ visible: true });
+            try {
+                const coordinates = await this.getLatitudeandLongitude();
+                const user = firebaseRef.auth().currentUser;
+
+                if (!user || !user.email) {
+                    throw new Error('No authenticated user found.');
+                }
+
+                const hash = await sha256(user.email);
+                const personalInfoRef = firebaseRef.database().ref('Attorney/' + hash + '/personal_info');
+                const updatePayload = {
                     name: this.state.attorney.name,
                     last_name: this.state.attorney.last_name,
                     street: this.state.attorney.street,
                     street_number: this.state.attorney.street_number,
                     county: this.state.attorney.county,
-                    latitude: coordinates.lat,
-                    longitude: coordinates.lng
-                });
-                let user = firebaseRef.auth().currentUser;
-                user.updateProfile({
-                    displayName: hash
-                })
-                .then((user)=>{
-                    console.log("Update user with hash")
-                    console.log(firebaseRef.auth().currentUser)
-                })
-                .catch(function (error) {
-                    console.log(error)
-                });
-            })
+                };
 
+                if (coordinates) {
+                    updatePayload.latitude = coordinates.lat;
+                    updatePayload.longitude = coordinates.lng;
+                }
+
+                await personalInfoRef.update(updatePayload);
+                const currentUser = firebaseRef.auth().currentUser;
+                if (currentUser) {
+                    await currentUser.updateProfile({
+                        displayName: hash
+                    });
+                }
+            } catch (error) {
+                console.log(error);
+                const message = error && error.message ? error.message : 'No se pudo actualizar su información personal';
+                alert(message);
+            } finally {
+                this.setState({ visible: false, editInfo: false });
+            }
+
+            return;
         }
+
+        this.setState({ editInfo: true });
     }
     componentDidMount(){
         var user = firebaseRef.auth().currentUser;
@@ -157,14 +179,14 @@ export default class SchoolBus extends Component {
 
                 </List>
                 <List style={styles.list} renderHeader={() => 'Dirección para buscar sus hijos'}>
-                <List.Item>
-                    <Text> Comuna </Text>
-                    <Picker
-                        style={styles.picker}
-                        selectedValue={this.state.language}
-                        onValueChange={(lang) => this.setState({language: lang})}
-                        mode = 'dialog'
-                        enabled = {this.state.editInfo}>
+                  <List.Item>
+                      <Text> Comuna </Text>
+                      <Picker
+                          style={styles.picker}
+                          selectedValue={this.state.attorney.county}
+                          onValueChange={(lang) => this.handleChange(lang, "county")}
+                          mode = 'dialog'
+                          enabled = {this.state.editInfo}>
                         <Picker.Item label="Santiago" value="ST" />
                         <Picker.Item label="Puente Alto" value="PT" />
                     </Picker>
