@@ -64,7 +64,7 @@ export default class SchoolBus extends Component {
         ref.once("value")
         .then((snapshot) => {
                 let in_transit = snapshot.child("in_transit").val();
-                let attorneys = snapshot.child("attorneys").val();
+                const attorneys = snapshot.child("attorneys").val() || {};
                 var user = firebaseRef.auth().currentUser;
                 sha256(user.email)
                 .then( user_hash => {

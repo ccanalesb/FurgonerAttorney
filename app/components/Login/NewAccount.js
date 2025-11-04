@@ -33,22 +33,22 @@ export default class NewAccount extends Component {
             this.setState({visible:true})
             firebaseRef.auth().createUserWithEmailAndPassword(email, password)
             .then((result) => {
-                firebaseRef.auth().onAuthStateChanged((user) => {
+                    firebaseRef.auth().onAuthStateChanged((user) => {
                     // User is signed in.
-                    if (user) {                        
-                        sha256(user.email).then( hash => {
-                            console.log(user_email)
-                            firebaseRef.database().ref('Attorney/' + hash).set({
-                                uid: user_uid
-                            });
-                            firebaseRef.database().ref('User/' + user_uid).set({
+                        if (user) {                       
+                            const { uid, email } = user;
+                            sha256(email).then( hash => {
+                                firebaseRef.database().ref('Attorney/' + hash).set({
+                                    uid: uid
+                                });
+                                firebaseRef.database().ref('User/' + uid).set({
                                 type: "attorney"
                             });
-                            let user = firebaseRef.auth().currentUser;
-                            user.updateProfile({
+                                let currentUser = firebaseRef.auth().currentUser;
+                                currentUser.updateProfile({
                                 displayName: hash
                             })
-                            .then((user) => {
+                                .then(() => {
                                 console.log("Update user with hash")
                                 console.log(firebaseRef.auth().currentUser)
                             })
